@@ -1,0 +1,39 @@
+services:
+
+  mysql:
+    image: mysql:8.4
+    container_name: rezerv-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root_password
+      MYSQL_DATABASE: rezerv
+      MYSQL_USER: rezerv
+      MYSQL_PASSWORD: rezerv_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - rezerv-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "rezerv", "-prezerv_password"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: rezerv-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - rezerv-redis-data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  rezerv-mysql-data:
+  rezerv-redis-data:
