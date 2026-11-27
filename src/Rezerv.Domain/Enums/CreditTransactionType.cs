@@ -7,7 +7,7 @@ namespace Rezerv.Domain.Enums
     public enum CreditTransactionType
     {
         Purchase = 1,
-        Booking = 2,
+        Deduction = 2,
         Refund = 3
     }
 }

@@ -1,5 +1,13 @@
+using Hangfire;
+using Hangfire.MySql;
 using Microsoft.EntityFrameworkCore;
+using Rezerv.Application.Common.Interfaces;
+using Rezerv.Application.Services.Interfaces;
+using Rezerv.Infrastructure.Jobs;
 using Rezerv.Infrastructure.Persistence;
+using Rezerv.Infrastructure.Persistence.Seed;
+using Rezerv.Infrastructure.Services;
+using Rezerv.Infrastructure.Services.Implementations;
 using StackExchange.Redis;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -7,38 +15,93 @@ var builder = WebApplication.CreateBuilder(args);
 // Add db service
 builder.Services.AddDbContext<RezervDbContext>(options =>
 {
-    var connectionString =
-        builder.Configuration.GetConnectionString("DefaultConnection");
-
-    options.UseMySql(
-        connectionString,
-        ServerVersion.AutoDetect(connectionString));
+    var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+    options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString));
 });
 
-var redisConnection =
-    builder.Configuration.GetConnectionString("Redis");
-
+var redisConnection = builder.Configuration.GetConnectionString("Redis");
 builder.Services.AddSingleton<IConnectionMultiplexer>(
     ConnectionMultiplexer.Connect(redisConnection!));
 
-// Add services to the container.
+// 1. Add Hangfire Services
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+builder.Services.AddHangfire(configuration => configuration
+    .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+    .UseSimpleAssemblyNameTypeSerializer()
+    .UseRecommendedSerializerSettings()
+    .UseStorage(new MySqlStorage(connectionString, new MySqlStorageOptions
+    {
+        TablesPrefix = "Hangfire" // Prefix so it doesn't clash with your tables
+    }))
+);
+
+// 2. Add Hangfire Server (to actually process the jobs)
+builder.Services.AddHangfireServer();
+
+// ... Existing services (BookingService, etc.) ...
+// Note: Register the Job class so it can be injected
+builder.Services.AddScoped<WaitlistPromotionJob>();
+
+builder.Services.AddScoped<IDistributedLockService, RedisDistributedLockService>();
+builder.Services.AddScoped<IPackageService, PackageService>();
+builder.Services.AddScoped<ITimetableService, TimetableService>();
+builder.Services.AddScoped<IBookingService, BookingService>();
 
 builder.Services.AddControllers();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+using (var scope = app.Services.CreateScope())
+{
+    var recurringJobManager = scope.ServiceProvider.GetRequiredService<IRecurringJobManager>();
+
+    // "waitlist-promoter" is a unique ID for this job.
+    // "*/1 * * * *" means it runs every 1 minute (standard CRON expression).
+    recurringJobManager.AddOrUpdate<WaitlistPromotionJob>(
+        "waitlist-promoter",
+        job => job.PromoteWaitlistedUsers(),
+        "*/1 * * * *"
+    );
+}
+
+// 1. CONFIGURE SEEDING HERE (Before pipeline, before app.Run)
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    using (var scope = app.Services.CreateScope())
+    {
+        var services = scope.ServiceProvider;
+        try
+        {
+            var context = services.GetRequiredService<RezervDbContext>();
+            // context.Database.Migrate(); // Run this if you want auto-migrations
+            await ApplicationDbContextSeed.SeedAsync(context);
+        }
+        catch (Exception ex)
+        {
+            var logger = services.GetRequiredService<ILogger<Program>>();
+            logger.LogError(ex, "An error occurred while seeding the database.");
+        }
+    }
+}
+
+// 2. CONFIGURE HTTP PIPELINE
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+
+    // Hangfire Dashboard at /hangfire
+    app.UseHangfireDashboard("/hangfire", new DashboardOptions
+    {
+        Authorization = new[] { new Hangfire.Dashboard.LocalRequestsOnlyAuthorizationFilter() }
+    });
 }
 
 app.UseHttpsRedirection();
-
 app.UseAuthorization();
-
 app.MapControllers();
 
+// 3. ONLY CALL APP.RUN() ONCE AT THE VERY END
 app.Run();
