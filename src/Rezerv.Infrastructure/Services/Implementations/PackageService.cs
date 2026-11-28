@@ -35,13 +35,11 @@ public class PackageService : IPackageService
     public async Task<ServiceResult<int>> PurchasePackageAsync(PurchasePackageRequest request)
     {
         var userExists = await _context.Users.AnyAsync(u => u.Id == request.UserId);
-        if (!userExists) return ServiceResult<int>.Fail("User not found.");
+        if (!userExists) return ServiceResult<int>.Fail(ErrorCodes.NotFound, "User not found.");
 
-        var packageDef = await _context.PackageDefinitions
-            .FirstOrDefaultAsync(p => p.Id == request.PackageDefinitionId);
-        if (packageDef == null) return ServiceResult<int>.Fail("Package definition not found.");
+        var packageDef = await _context.PackageDefinitions.FirstOrDefaultAsync(p => p.Id == request.PackageDefinitionId);
+        if (packageDef == null) return ServiceResult<int>.Fail(ErrorCodes.NotFound, "Package definition not found.");
 
-        // Create the user package
         var userPackage = new UserPackage
         {
             UserId = request.UserId,

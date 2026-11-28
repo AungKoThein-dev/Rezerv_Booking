@@ -67,7 +67,7 @@ public class RedisDistributedLockService : IDistributedLockService
                     return 0
                 end";
 
-            _db.ScriptEvaluate(script, new RedisKey[] { _lockKey }, new RedisValue[] { _lockValue });
+            _db.ScriptEvaluate(script, [_lockKey], [_lockValue]);
             _disposed = true;
         }
     }

@@ -2,6 +2,7 @@ using Hangfire;
 using Hangfire.MySql;
 using Microsoft.EntityFrameworkCore;
 using Rezerv.Application.Common.Interfaces;
+using Rezerv.Application.Services;
 using Rezerv.Application.Services.Interfaces;
 using Rezerv.Infrastructure.Jobs;
 using Rezerv.Infrastructure.Persistence;
@@ -23,7 +24,7 @@ var redisConnection = builder.Configuration.GetConnectionString("Redis");
 builder.Services.AddSingleton<IConnectionMultiplexer>(
     ConnectionMultiplexer.Connect(redisConnection!));
 
-// 1. Add Hangfire Services
+// Add Hangfire Services
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddHangfire(configuration => configuration
     .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
@@ -35,13 +36,11 @@ builder.Services.AddHangfire(configuration => configuration
     }))
 );
 
-// 2. Add Hangfire Server (to actually process the jobs)
+// Add Hangfire Server (to actually process the jobs)
 builder.Services.AddHangfireServer();
 
-// ... Existing services (BookingService, etc.) ...
-// Note: Register the Job class so it can be injected
+// Add services
 builder.Services.AddScoped<WaitlistPromotionJob>();
-
 builder.Services.AddScoped<IDistributedLockService, RedisDistributedLockService>();
 builder.Services.AddScoped<IPackageService, PackageService>();
 builder.Services.AddScoped<ITimetableService, TimetableService>();
@@ -66,7 +65,7 @@ using (var scope = app.Services.CreateScope())
     );
 }
 
-// 1. CONFIGURE SEEDING HERE (Before pipeline, before app.Run)
+// 1. CONFIGURE SEEDING HERE
 if (app.Environment.IsDevelopment())
 {
     using (var scope = app.Services.CreateScope())
@@ -75,7 +74,7 @@ if (app.Environment.IsDevelopment())
         try
         {
             var context = services.GetRequiredService<RezervDbContext>();
-            // context.Database.Migrate(); // Run this if you want auto-migrations
+            //context.Database.Migrate(); // Run this if you want auto-migrations
             await ApplicationDbContextSeed.SeedAsync(context);
         }
         catch (Exception ex)
@@ -86,7 +85,7 @@ if (app.Environment.IsDevelopment())
     }
 }
 
-// 2. CONFIGURE HTTP PIPELINE
+// CONFIGURE HTTP PIPELINE
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -103,5 +102,4 @@ app.UseHttpsRedirection();
 app.UseAuthorization();
 app.MapControllers();
 
-// 3. ONLY CALL APP.RUN() ONCE AT THE VERY END
 app.Run();

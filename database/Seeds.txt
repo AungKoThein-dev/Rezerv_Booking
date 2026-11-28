@@ -1,0 +1,96 @@
+-- 1. Businesses
+INSERT INTO businesses (Name) VALUES ('Rezerv Fitness');
+SET @businessA = LAST_INSERT_ID();
+
+INSERT INTO businesses (Name) VALUES ('Zen Yoga Studio');
+SET @businessB = LAST_INSERT_ID();
+
+-- 2. Package Definitions
+INSERT INTO package_definitions (BusinessId, Name, Credits, ValidityDays, Price) 
+VALUES (@businessA, '10 Class Pass', 10, 30, 100.00);
+SET @pkgDefA = LAST_INSERT_ID();
+
+INSERT INTO package_definitions (BusinessId, Name, Credits, ValidityDays, Price) 
+VALUES (@businessB, '5 Yoga Pass', 5, 15, 60.00);
+SET @pkgDefB = LAST_INSERT_ID();
+
+-- 3. Users (10 users)
+INSERT INTO users (Name, Email) VALUES 
+('User 1', 'user1@example.com'),
+('User 2', 'user2@example.com'),
+('User 3', 'user3@example.com'),
+('User 4', 'user4@example.com'),
+('User 5', 'user5@example.com'),
+('User 6', 'user6@example.com'),
+('User 7', 'user7@example.com'),
+('User 8', 'user8@example.com'),
+('User 9', 'user9@example.com'),
+('User 10', 'user10@example.com');
+
+-- Grab the IDs for the users we need specifically
+SET @user1 = (SELECT Id FROM users WHERE Email = 'user1@example.com');
+SET @user2 = (SELECT Id FROM users WHERE Email = 'user2@example.com');
+SET @user3 = (SELECT Id FROM users WHERE Email = 'user3@example.com');
+SET @user4 = (SELECT Id FROM users WHERE Email = 'user4@example.com');
+SET @user5 = (SELECT Id FROM users WHERE Email = 'user5@example.com');
+
+-- 4. User Packages
+-- User 1: Valid package for Business A
+INSERT INTO user_packages (UserId, BusinessId, PackageDefinitionId, TotalCredits, RemainingCredits, ExpiresAt, Version) 
+VALUES (@user1, @businessA, @pkgDefA, 10, 10, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 DAY), 1);
+SET @userPkg1 = LAST_INSERT_ID();
+
+-- User 2: Expired package for Business A
+INSERT INTO user_packages (UserId, BusinessId, PackageDefinitionId, TotalCredits, RemainingCredits, ExpiresAt, Version) 
+VALUES (@user2, @businessA, @pkgDefA, 10, 5, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY), 1);
+
+-- User 3: Insufficient credits
+INSERT INTO user_packages (UserId, BusinessId, PackageDefinitionId, TotalCredits, RemainingCredits, ExpiresAt, Version) 
+VALUES (@user3, @businessA, @pkgDefA, 10, 0, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 DAY), 1);
+
+-- User 4: Wrong business package
+INSERT INTO user_packages (UserId, BusinessId, PackageDefinitionId, TotalCredits, RemainingCredits, ExpiresAt, Version) 
+VALUES (@user4, @businessB, @pkgDefB, 5, 5, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 DAY), 1);
+
+-- User 5: Valid package for Waitlist test
+INSERT INTO user_packages (UserId, BusinessId, PackageDefinitionId, TotalCredits, RemainingCredits, ExpiresAt, Version) 
+VALUES (@user5, @businessA, @pkgDefA, 10, 10, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 DAY), 1);
+
+-- 5. Timetable Schedules
+-- Schedule 1: Normal Available Class
+INSERT INTO timetable_schedules (BusinessId, ClassName, InstructorName, StartTime, EndTime, Capacity, BookedCount, Version) 
+VALUES (@businessA, 'Morning Yoga', 'John Doe', DATE_ADD(CURDATE(), INTERVAL 1 DAY) + INTERVAL 10 HOUR, DATE_ADD(CURDATE(), INTERVAL 1 DAY) + INTERVAL 11 HOUR, 15, 12, 1);
+
+-- Schedule 2: OVERLAPPING with Schedule 1
+INSERT INTO timetable_schedules (BusinessId, ClassName, InstructorName, StartTime, EndTime, Capacity, BookedCount, Version) 
+VALUES (@businessA, 'Overlap Pilates', 'Jane Smith', DATE_ADD(CURDATE(), INTERVAL 1 DAY) + INTERVAL '10:30' HOUR_MINUTE, DATE_ADD(CURDATE(), INTERVAL 1 DAY) + INTERVAL '11:30' HOUR_MINUTE, 15, 5, 1);
+
+-- Schedule 3: FULL Class for Waitlist
+INSERT INTO timetable_schedules (BusinessId, ClassName, InstructorName, StartTime, EndTime, Capacity, BookedCount, Version) 
+VALUES (@businessA, 'HIIT Blast', 'Mike Johnson', DATE_ADD(CURDATE(), INTERVAL 2 DAY) + INTERVAL 14 HOUR, DATE_ADD(CURDATE(), INTERVAL 2 DAY) + INTERVAL 15 HOUR, 10, 10, 1);
+SET @fullScheduleId = LAST_INSERT_ID();
+
+-- Schedule 4: Late Cancel Test
+INSERT INTO timetable_schedules (BusinessId, ClassName, InstructorName, StartTime, EndTime, Capacity, BookedCount, Version) 
+VALUES (@businessA, 'Late Cancel Test', 'Sarah Lee', DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 3 HOUR), 10, 1, 1);
+
+-- Schedule 5: Business B Class
+INSERT INTO timetable_schedules (BusinessId, ClassName, InstructorName, StartTime, EndTime, Capacity, BookedCount, Version) 
+VALUES (@businessB, 'Evening Vinyasa', 'Alice Wonder', DATE_ADD(CURDATE(), INTERVAL 2 DAY) + INTERVAL 18 HOUR, DATE_ADD(CURDATE(), INTERVAL 2 DAY) + INTERVAL 19 HOUR, 20, 5, 1);
+
+-- Filler Schedules (5)
+INSERT INTO timetable_schedules (BusinessId, ClassName, InstructorName, StartTime, EndTime, Capacity, BookedCount, Version) VALUES 
+(@businessA, 'Filler Class 0', 'Instructor 0', DATE_ADD(CURDATE(), INTERVAL 3 DAY) + INTERVAL 9 HOUR, DATE_ADD(CURDATE(), INTERVAL 3 DAY) + INTERVAL 10 HOUR, 10, 0, 1),
+(@businessA, 'Filler Class 1', 'Instructor 1', DATE_ADD(CURDATE(), INTERVAL 3 DAY) + INTERVAL 10 HOUR, DATE_ADD(CURDATE(), INTERVAL 3 DAY) + INTERVAL 11 HOUR, 10, 0, 1),
+(@businessA, 'Filler Class 2', 'Instructor 2', DATE_ADD(CURDATE(), INTERVAL 3 DAY) + INTERVAL 11 HOUR, DATE_ADD(CURDATE(), INTERVAL 3 DAY) + INTERVAL 12 HOUR, 10, 0, 1),
+(@businessA, 'Filler Class 3', 'Instructor 3', DATE_ADD(CURDATE(), INTERVAL 3 DAY) + INTERVAL 12 HOUR, DATE_ADD(CURDATE(), INTERVAL 3 DAY) + INTERVAL 13 HOUR, 10, 0, 1),
+(@businessA, 'Filler Class 4', 'Instructor 4', DATE_ADD(CURDATE(), INTERVAL 3 DAY) + INTERVAL 13 HOUR, DATE_ADD(CURDATE(), INTERVAL 3 DAY) + INTERVAL 14 HOUR, 10, 0, 1);
+
+-- 6. Waitlist Scenario
+-- Create booking for User 1 on the FULL HIIT class
+INSERT INTO bookings (UserId, ScheduleId, UserPackageId, Status, BookedAt, CreditRefunded) 
+VALUES (@user1, @fullScheduleId, @userPkg1, 1, UTC_TIMESTAMP(), 0);
+
+-- Add User 5 to the waitlist for the FULL HIIT class (Status 1 = Waiting)
+INSERT INTO WaitlistEntries (UserId, ScheduleId, Status, CreatedAt) 
+VALUES (@user5, @fullScheduleId, 1, UTC_TIMESTAMP());

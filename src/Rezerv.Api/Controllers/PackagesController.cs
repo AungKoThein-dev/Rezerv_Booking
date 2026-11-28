@@ -6,7 +6,7 @@ namespace Rezerv.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class PackagesController : ControllerBase
+public class PackagesController : BaseApiController
 {
     private readonly IPackageService _packageService;
 
@@ -15,9 +15,6 @@ public class PackagesController : ControllerBase
         _packageService = packageService;
     }
 
-    /// <summary>
-    /// Get all available package definitions.
-    /// </summary>
     [HttpGet]
     public async Task<IActionResult> GetPackages()
     {
@@ -25,17 +22,10 @@ public class PackagesController : ControllerBase
         return Ok(packages);
     }
 
-    /// <summary>
-    /// Purchase a package (Mock payment).
-    /// </summary>
     [HttpPost("purchase")]
     public async Task<IActionResult> PurchasePackage([FromBody] PurchasePackageRequest request)
     {
         var result = await _packageService.PurchasePackageAsync(request);
-
-        if (!result.IsSuccess)
-            return BadRequest(new { message = result.ErrorMessage });
-
-        return Ok(new { message = "Package purchased successfully", userPackageId = result.Data });
+        return HandleResult(result);
     }
 }

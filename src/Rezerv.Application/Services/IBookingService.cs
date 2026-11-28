@@ -1,6 +1,6 @@
 ﻿using Rezerv.Application.Common.Models;
 
-namespace Rezerv.Application.Services.Interfaces;
+namespace Rezerv.Application.Services;
 
 public interface IBookingService
 {

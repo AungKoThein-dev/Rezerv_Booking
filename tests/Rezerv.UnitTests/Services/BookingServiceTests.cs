@@ -32,7 +32,7 @@ public class BookingServiceTests
         _mockRedis = new Mock<IConnectionMultiplexer>();
         var mockDatabase = new Mock<IDatabase>();
 
-        // Setup KeyDeleteAsync to return true (doesn't matter, just needs to not be null)
+        // Setup KeyDeleteAsync to return true
         mockDatabase.Setup(x => x.KeyDeleteAsync(It.IsAny<RedisKey>(), It.IsAny<CommandFlags>()))
                     .ReturnsAsync(true);
 
@@ -57,7 +57,7 @@ public class BookingServiceTests
         var result = await _bookingService.BookClassAsync(new BookClassRequest { UserId = 1, ScheduleId = 1, UserPackageId = 1 });
 
         Assert.False(result.IsSuccess);
-        Assert.Contains("expired", result.ErrorMessage);
+        Assert.Equal(ErrorCodes.PackageExpired, result.ErrorCode);
     }
 
     // 2. INSUFFICIENT CREDITS
@@ -74,7 +74,7 @@ public class BookingServiceTests
         var result = await _bookingService.BookClassAsync(new BookClassRequest { UserId = 1, ScheduleId = 1, UserPackageId = 1 });
 
         Assert.False(result.IsSuccess);
-        Assert.Contains("Insufficient credits", result.ErrorMessage);
+        Assert.Equal(ErrorCodes.InsufficientCredits, result.ErrorCode);
     }
 
     // 3. WRONG BUSINESS PACKAGE
@@ -92,7 +92,7 @@ public class BookingServiceTests
         var result = await _bookingService.BookClassAsync(new BookClassRequest { UserId = 1, ScheduleId = 1, UserPackageId = 1 });
 
         Assert.False(result.IsSuccess);
-        Assert.Contains("does not belong to the same business", result.ErrorMessage);
+        Assert.Equal(ErrorCodes.BusinessMismatch, result.ErrorCode);
     }
 
     // 4. OVERLAPPING SCHEDULES
@@ -114,7 +114,7 @@ public class BookingServiceTests
         var result = await _bookingService.BookClassAsync(new BookClassRequest { UserId = 1, ScheduleId = 2, UserPackageId = 1 });
 
         Assert.False(result.IsSuccess);
-        Assert.Contains("overlapping booking", result.ErrorMessage);
+        Assert.Equal(ErrorCodes.Overlap, result.ErrorCode);
     }
 
     // 6. FULL TIMETABLE SCHEDULE
@@ -131,7 +131,7 @@ public class BookingServiceTests
         var result = await _bookingService.BookClassAsync(new BookClassRequest { UserId = 1, ScheduleId = 1, UserPackageId = 1 });
 
         Assert.False(result.IsSuccess);
-        Assert.Contains("full", result.ErrorMessage);
+        Assert.Equal(ErrorCodes.ScheduleFull, result.ErrorCode);
     }
 
     // 8. LATE CANCELLATION (NO REFUND)
