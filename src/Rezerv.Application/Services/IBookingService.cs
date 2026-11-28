@@ -4,7 +4,7 @@ namespace Rezerv.Application.Services;
 
 public interface IBookingService
 {
-    Task<ServiceResult<int>> BookClassAsync(BookClassRequest request);
-    Task<ServiceResult<bool>> CancelBookingAsync(CancelBookingRequest request);
-    Task<ServiceResult<int>> JoinWaitlistAsync(JoinWaitlistRequest request);
+    Task<ServiceResult<BookClassResponse>> BookClassAsync(BookClassRequest request);
+    Task<ServiceResult<CancelBookingResponse>> CancelBookingAsync(CancelBookingRequest request);
+    Task<ServiceResult<JoinWaitlistResponse>> JoinWaitlistAsync(JoinWaitlistRequest request);
 }

@@ -30,6 +30,27 @@ public class WaitlistPromotionJob
         }
     }
 
+    public async Task CleanExpiredWaitlists()
+    {
+        var now = DateTime.UtcNow;
+
+        // Find all waitlist entries that are still waiting, but the class has already ended
+        var expiredEntries = await _context.WaitlistEntries
+            .Include(w => w.Schedule)
+            .Where(w => w.Status == WaitlistStatus.Waiting && w.Schedule.EndTime < now)
+            .ToListAsync();
+
+        if (!expiredEntries.Any()) return;
+
+        foreach (var entry in expiredEntries)
+        {
+            entry.Status = WaitlistStatus.Expired;
+            entry.ProcessedAt = now;
+        }
+
+        await _context.SaveChangesAsync();
+    }
+
     private async Task ProcessScheduleWaitlistAsync(TimetableSchedule schedule)
     {
         // Get waiting users in FIFO order

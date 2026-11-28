@@ -151,7 +151,7 @@ public class BookingServiceTests
         var result = await _bookingService.CancelBookingAsync(new CancelBookingRequest { UserId = 1, BookingId = 1 });
 
         Assert.True(result.IsSuccess);
-        Assert.False(result.Data); // Data is "isEligibleForRefund", which should be false
+        Assert.False(result?.Data?.Refunded);
 
         var updatedPackage = await _context.UserPackages.FindAsync(1);
         Assert.Equal(4, updatedPackage!.RemainingCredits); // Credits should NOT increase

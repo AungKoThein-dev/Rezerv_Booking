@@ -63,6 +63,13 @@ using (var scope = app.Services.CreateScope())
         job => job.PromoteWaitlistedUsers(),
         "*/1 * * * *"
     );
+
+    // Clean up expired waitlists every day at midnight
+    recurringJobManager.AddOrUpdate<WaitlistPromotionJob>(
+        "waitlist-cleanup",
+        job => job.CleanExpiredWaitlists(),
+        Cron.Daily()
+    );
 }
 
 // 1. CONFIGURE SEEDING HERE

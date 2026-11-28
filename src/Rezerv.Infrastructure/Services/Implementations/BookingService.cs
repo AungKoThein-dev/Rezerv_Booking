@@ -25,48 +25,60 @@ public class BookingService : IBookingService
         _redis = redis;
     }
 
-    public async Task<ServiceResult<int>> BookClassAsync(BookClassRequest request)
+    public async Task<ServiceResult<BookClassResponse>> BookClassAsync(BookClassRequest request)
     {
         // 1. DOUBLE LOCK
         var userLockResource = $"lock:user:{request.UserId}";
         using var userLock = await _lockService.AcquireLockAsync(userLockResource, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(5));
 
         if (userLock == null)
-            return ServiceResult<int>.Fail(ErrorCodes.Busy, "You have another request in progress. Please try again.");
+            return ServiceResult<BookClassResponse>
+                .Fail(ErrorCodes.Busy, BookingMessage.BookingBusy);
 
         var scheduleLockResource = $"lock:schedule:{request.ScheduleId}";
         using var scheduleLock = await _lockService.AcquireLockAsync(scheduleLockResource, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(5));
 
         if (scheduleLock == null)
-            return ServiceResult<int>.Fail(ErrorCodes.Busy, "System is busy processing other bookings for this class. Please try again.");
+            return ServiceResult<BookClassResponse>.
+                Fail(ErrorCodes.Busy, BookingMessage.BookingSystemBusy);
 
         var now = DateTime.UtcNow;
 
         // 2. FETCH AND VALIDATE
         var schedule = await _context.TimetableSchedules.FirstOrDefaultAsync(s => s.Id == request.ScheduleId);
-        if (schedule == null) return ServiceResult<int>.Fail(ErrorCodes.NotFound, "Timetable schedule not found.");
+        if (schedule == null) 
+            return ServiceResult<BookClassResponse>
+                .Fail(ErrorCodes.NotFound, BookingMessage.ScheduleNotFound);
 
         var userPackage = await _context.UserPackages.FirstOrDefaultAsync(p => p.Id == request.UserPackageId && p.UserId == request.UserId);
-        if (userPackage == null) return ServiceResult<int>.Fail(ErrorCodes.NotFound, "User package not found.");
+        if (userPackage == null) 
+            return ServiceResult<BookClassResponse>
+                .Fail(ErrorCodes.NotFound, BookingMessage.UserPackageNotFound);
 
         if (now >= schedule.StartTime)
-            return ServiceResult<int>.Fail(ErrorCodes.ClassStarted, "This class has already started.");
+            return ServiceResult<BookClassResponse>
+                .Fail(ErrorCodes.ClassStarted, BookingMessage.ClassStarted);
 
         var alreadyBooked = await _context.Bookings.AnyAsync(b => b.UserId == request.UserId && b.ScheduleId == request.ScheduleId && b.Status == BookingStatus.Confirmed);
         if (alreadyBooked)
-            return ServiceResult<int>.Fail(ErrorCodes.AlreadyBooked, "You already have a booking for this class.");
+            return ServiceResult<BookClassResponse>
+                .Fail(ErrorCodes.AlreadyBooked, BookingMessage.AlreadyBooked);
 
         if (schedule.BookedCount >= schedule.Capacity)
-            return ServiceResult<int>.Fail(ErrorCodes.ScheduleFull, "Timetable schedule is full. Please join the waitlist.");
+            return ServiceResult<BookClassResponse>
+                .Fail(ErrorCodes.ScheduleFull, BookingMessage.ScheduleFull);
 
         if (userPackage.BusinessId != schedule.BusinessId)
-            return ServiceResult<int>.Fail(ErrorCodes.BusinessMismatch, "Package does not belong to the same business as the schedule.");
+            return ServiceResult<BookClassResponse>
+                .Fail(ErrorCodes.BusinessMismatch, BookingMessage.BusinessMismatch);
 
         if (userPackage.ExpiresAt < now)
-            return ServiceResult<int>.Fail(ErrorCodes.PackageExpired, "Package has expired.");
+            return ServiceResult<BookClassResponse>
+                .Fail(ErrorCodes.PackageExpired, BookingMessage.PackageExpired);
 
         if (userPackage.RemainingCredits < 1)
-            return ServiceResult<int>.Fail(ErrorCodes.InsufficientCredits, "Insufficient credits.");
+            return ServiceResult<BookClassResponse>
+                .Fail(ErrorCodes.InsufficientCredits, BookingMessage.InsufficientCredits);
 
         // Overlap
         var hasOverlap = await _context.Bookings
@@ -76,7 +88,8 @@ public class BookingService : IBookingService
                 && b.Schedule.StartTime < schedule.EndTime
                 && b.Schedule.EndTime > schedule.StartTime);
 
-        if (hasOverlap) return ServiceResult<int>.Fail(ErrorCodes.Overlap, "You have an overlapping booking for this time.");
+        if (hasOverlap) return ServiceResult<BookClassResponse>
+                .Fail(ErrorCodes.Overlap, "You have an overlapping booking for this time.");
 
         // 3. EXECUTE ATOMIC UPDATES
         using var transaction = await _context.Database.BeginTransactionAsync();
@@ -91,7 +104,7 @@ public class BookingService : IBookingService
             if (creditUpdated == 0)
             {
                 await transaction.RollbackAsync();
-                return ServiceResult<int>.Fail(ErrorCodes.InsufficientCredits, "Insufficient credits.");
+                return ServiceResult<BookClassResponse>.Fail(ErrorCodes.InsufficientCredits, "Insufficient credits.");
             }
 
             var seatTaken = await _context.TimetableSchedules
@@ -103,7 +116,7 @@ public class BookingService : IBookingService
             if (seatTaken == 0)
             {
                 await transaction.RollbackAsync();
-                return ServiceResult<int>.Fail(ErrorCodes.ScheduleFull, "Timetable schedule is full. Please join the waitlist.");
+                return ServiceResult<BookClassResponse>.Fail(ErrorCodes.ScheduleFull, "Timetable schedule is full. Please join the waitlist.");
             }
 
             var booking = new Booking
@@ -130,7 +143,13 @@ public class BookingService : IBookingService
             await transaction.CommitAsync();
             await InvalidateTimetableCache(schedule.BusinessId, schedule.StartTime);
 
-            return ServiceResult<int>.Ok(booking.Id);
+            return ServiceResult<BookClassResponse>.Ok(new BookClassResponse
+            {
+                BookingId = booking.Id,
+                Status = "Confirmed",
+                Code = SuccessCodes.BookingConfirmed,
+                Message = BookingMessage.BookingCreated
+            });
         }
         catch (Exception)
         {
@@ -139,11 +158,11 @@ public class BookingService : IBookingService
         }
     }
 
-    public async Task<ServiceResult<bool>> CancelBookingAsync(CancelBookingRequest request)
+    public async Task<ServiceResult<CancelBookingResponse>> CancelBookingAsync(CancelBookingRequest request)
     {
         var booking = await _context.Bookings.Include(b => b.Schedule).FirstOrDefaultAsync(b => b.Id == request.BookingId && b.UserId == request.UserId);
-        if (booking == null) return ServiceResult<bool>.Fail(ErrorCodes.NotFound, "Booking not found.");
-        if (booking.Status != BookingStatus.Confirmed) return ServiceResult<bool>.Fail(ErrorCodes.ValidationError, "Only confirmed bookings can be cancelled.");
+        if (booking == null) return ServiceResult<CancelBookingResponse>.Fail(ErrorCodes.NotFound, BookingMessage.BookingNotFound);
+        if (booking.Status != BookingStatus.Confirmed) return ServiceResult<CancelBookingResponse>.Fail(ErrorCodes.ValidationError, BookingMessage.OnlyConfirmedBookingsCanBeCancelled);
 
         var timeUntilClass = booking.Schedule.StartTime - DateTime.UtcNow;
         bool isEligibleForRefund = timeUntilClass.TotalHours > 4;
@@ -180,7 +199,13 @@ public class BookingService : IBookingService
             await transaction.CommitAsync();
             await InvalidateTimetableCache(schedule.BusinessId, schedule.StartTime);
 
-            return ServiceResult<bool>.Ok(isEligibleForRefund);
+            return ServiceResult<CancelBookingResponse>.Ok(new CancelBookingResponse
+            {
+                BookingId = booking.Id,
+                Refunded = isEligibleForRefund,
+                Code = isEligibleForRefund ? SuccessCodes.BookingCancelledWithRefund : SuccessCodes.BookingCancelledNoRefund,
+                Message = isEligibleForRefund ? BookingMessage.BookingCancelledWithRefund : BookingMessage.BookingCancelledNoRefund
+            });
         }
         catch (Exception)
         {
@@ -190,22 +215,22 @@ public class BookingService : IBookingService
     }
 
 
-    public async Task<ServiceResult<int>> JoinWaitlistAsync(JoinWaitlistRequest request)
+    public async Task<ServiceResult<JoinWaitlistResponse>> JoinWaitlistAsync(JoinWaitlistRequest request)
     {
         var schedule = await _context.TimetableSchedules.FindAsync(request.ScheduleId);
-        if (schedule == null) return ServiceResult<int>.Fail(ErrorCodes.NotFound, "Schedule not found.");
+        if (schedule == null) return ServiceResult<JoinWaitlistResponse>.Fail(ErrorCodes.NotFound, BookingMessage.ScheduleNotFound);
 
         if (schedule.BookedCount < schedule.Capacity)
-            return ServiceResult<int>.Fail(ErrorCodes.ValidationError, "Schedule is not full. You can book directly.");
+            return ServiceResult<JoinWaitlistResponse>.Fail(ErrorCodes.ValidationError, BookingMessage.ScheduleFull);
 
         var alreadyInWaitlist = await _context.WaitlistEntries.AnyAsync(w => w.UserId == request.UserId && w.ScheduleId == request.ScheduleId && w.Status == WaitlistStatus.Waiting);
-        if (alreadyInWaitlist) return ServiceResult<int>.Fail(ErrorCodes.ValidationError, "Already in waitlist.");
+        if (alreadyInWaitlist) return ServiceResult<JoinWaitlistResponse>.Fail(ErrorCodes.ValidationError, BookingMessage.AlreadyInWaitlist);
 
         var userPackage = await _context.UserPackages.FirstOrDefaultAsync(p => p.Id == request.UserPackageId && p.UserId == request.UserId);
-        if (userPackage == null) return ServiceResult<int>.Fail(ErrorCodes.NotFound, "User package not found.");
-        if (userPackage.ExpiresAt < DateTime.UtcNow) return ServiceResult<int>.Fail(ErrorCodes.PackageExpired, "Package has expired.");
-        if (userPackage.RemainingCredits < 1) return ServiceResult<int>.Fail(ErrorCodes.InsufficientCredits, "Insufficient credits.");
-        if (userPackage.BusinessId != schedule.BusinessId) return ServiceResult<int>.Fail(ErrorCodes.BusinessMismatch, "Package does not belong to the same business as the schedule.");
+        if (userPackage == null) return ServiceResult<JoinWaitlistResponse>.Fail(ErrorCodes.NotFound, BookingMessage.UserPackageNotFound);
+        if (userPackage.ExpiresAt < DateTime.UtcNow) return ServiceResult<JoinWaitlistResponse>.Fail(ErrorCodes.PackageExpired, BookingMessage.PackageExpired);
+        if (userPackage.RemainingCredits < 1) return ServiceResult<JoinWaitlistResponse>.Fail(ErrorCodes.InsufficientCredits, BookingMessage.InsufficientCredits);
+        if (userPackage.BusinessId != schedule.BusinessId) return ServiceResult<JoinWaitlistResponse>.Fail(ErrorCodes.BusinessMismatch, BookingMessage.BusinessMismatch);
 
         var entry = new WaitlistEntry
         {
@@ -217,7 +242,12 @@ public class BookingService : IBookingService
         _context.WaitlistEntries.Add(entry);
         await _context.SaveChangesAsync();
 
-        return ServiceResult<int>.Ok(entry.Id);
+        return ServiceResult<JoinWaitlistResponse>.Ok(new JoinWaitlistResponse
+        {
+            WaitlistId = entry.Id,
+            Code = SuccessCodes.WaitlistJoined,
+            Message = BookingMessage.WaitlistJoined
+        });
     }
 
     // --- HELPER METHODS ---

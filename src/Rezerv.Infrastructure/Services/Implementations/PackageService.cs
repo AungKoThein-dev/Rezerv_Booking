@@ -32,13 +32,13 @@ public class PackageService : IPackageService
             .ToListAsync();
     }
 
-    public async Task<ServiceResult<int>> PurchasePackageAsync(PurchasePackageRequest request)
+    public async Task<ServiceResult<PurchasePackageResponse>> PurchasePackageAsync(PurchasePackageRequest request)
     {
         var userExists = await _context.Users.AnyAsync(u => u.Id == request.UserId);
-        if (!userExists) return ServiceResult<int>.Fail(ErrorCodes.NotFound, "User not found.");
+        if (!userExists) return ServiceResult<PurchasePackageResponse>.Fail(ErrorCodes.NotFound, BookingMessage.UserNotFound);
 
         var packageDef = await _context.PackageDefinitions.FirstOrDefaultAsync(p => p.Id == request.PackageDefinitionId);
-        if (packageDef == null) return ServiceResult<int>.Fail(ErrorCodes.NotFound, "Package definition not found.");
+        if (packageDef == null) return ServiceResult<PurchasePackageResponse>.Fail(ErrorCodes.NotFound, BookingMessage.UserPackageNotFound);
 
         var userPackage = new UserPackage
         {
@@ -54,6 +54,13 @@ public class PackageService : IPackageService
         _context.UserPackages.Add(userPackage);
         await _context.SaveChangesAsync();
 
-        return ServiceResult<int>.Ok(userPackage.Id);
+        return ServiceResult<PurchasePackageResponse>
+            .Ok(new PurchasePackageResponse 
+            { 
+                UserPackageId = userPackage.Id,
+                Code = SuccessCodes.PackagePurchased,
+                Message = BookingMessage.PackagePurchased,
+                Credits = userPackage.TotalCredits,
+            });
     }
 }
