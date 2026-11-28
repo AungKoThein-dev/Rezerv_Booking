@@ -1,0 +1,120 @@
+Follwing is test cases for booking calss. Use given seeds data and below palyload.
+- **Test Case 1: Happy Path (Successful Booking) **
+POST /api/bookings
+{
+  "userId": 1,
+  "scheduleId": 1,
+  "userPackageId": 1
+}
+---
+- ** Test Case 2: Overlapping Timetable Schedules **
+POST /api/bookings
+{
+  "userId": 1,
+  "scheduleId": 2,
+  "userPackageId": 1
+}
+---
+** Test Case 3: Insufficient Credits **
+POST /api/bookings
+{
+  "userId": 3,
+  "scheduleId": 1,
+  "userPackageId": 3
+}
+---
+
+- ** Test Case 4: Expired Package **
+POST /api/bookings
+{
+  "userId": 2,
+  "scheduleId": 1,
+  "userPackageId": 2
+}
+---
+- ** Test Case 5: Wrong Business Package Match**
+POST /api/bookings
+{
+  "userId": 4,
+  "scheduleId": 1,
+  "userPackageId": 4
+}
+---
+- ** Test Case 6: Full Schedule **
+POST /api/bookings
+{
+  "userId": 5,
+  "scheduleId": 3,
+  "userPackageId": 5
+}
+---
+
+
+- ** Test Case 7: Waitlist **
+POST /api/bookings
+method : POST /api/waitlist
+{
+  "userId": 5,
+  "scheduleId": 3,
+  "userPackageId": 5
+}
+---
+
+- ** Test Case 7: Late Cancellation (No Refund)**
+POST /api/bookings
+{
+  "userId": 1,
+  "scheduleId": 4,
+  "userPackageId": 1
+}
+
+{
+  "userId": 1,
+  "bookingId": <new_booking_id>
+}
+
+---
+
+- ** Test Case 8: Waitlist Promotion (via Hangfire Background Job)**
+Goal: Verify that cancelling a booking promotes the first user on the waitlist.
+
+Sequence is important here!
+
+Cancel the HIIT Blast Booking: User 1 has a seeded confirmed booking for the "HIIT Blast" class (ScheduleId = 3).
+
+Go to your database and find the bookingId where ScheduleId = 3 and UserId = 1.
+
+Go to POST /api/bookings/cancel and cancel it.
+
+Wait 1-2 minutes. Hangfire's recurring job (waitlist-promoter) is configured to run every minute.
+
+Check Hangfire Dashboard: Go to https://localhost:{port}/hangfire. You should see a successful PromoteWaitlistedUsers job execution.
+
+Verify Promotion:
+
+Check the WaitlistEntries table. User 5's status should now be 2 (Promoted).
+
+Check the Bookings table. A new booking should exist for UserId = 5 and ScheduleId = 3.
+
+Check the UserPackages table. User 5's credits should have dropped by 1.
+----
+
+- ** Test Case 9: Concurrent Bookings (Overbooking Prevention) **
+Goal: Verify that multiple simultaneous requests do not overbook a class.
+
+Ensure "Morning Yoga" (ScheduleId = 1) has enough open slots (e.g., 15 capacity, 12 booked = 3 slots left).
+
+Open Postman. Create a new collection and add a POST /api/bookings request.
+
+Use the payload:
+
+json
+{
+  "userId": 1, 
+  "scheduleId": 1,
+  "userPackageId": 1
+}
+Use the Postman Runner (or duplicate the request 10 times) and fire all 10 requests simultaneously.
+
+Expected Result: Only the number of requests equal to the available slots will succeed. The rest will receive a "Schedule is full" error.
+The BookedCount in the DB should never exceed Capacity.
