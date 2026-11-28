@@ -40,6 +40,11 @@ Tradeoff: This serializes bookings for a single schedule and a single user. User
 3. **Package Deduction:** Credits are deducted immediately upon a successful booking (as per requirements), and only refunded if cancelled more than 4 hours before the class starts.
 4. **Time zones:** All times are stored in UTC.
 
+## Background job
+- Create Hangfire job for WaitList Promotion
+- Create Hangfire job for Clean up Expired Wiatlist
+** For testing , can user queries for data preparation under 'document' directory 
+
 ## TestCase
 - Test case can be checked under 'document' directory named as TestCase
 

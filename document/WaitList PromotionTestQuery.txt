@@ -1,0 +1,21 @@
+-- 1. Create a FULL Class (Capacity 10, Booked 10) starting tomorrow
+INSERT INTO timetable_schedules (BusinessId, ClassName, InstructorName, StartTime, EndTime, Capacity, BookedCount, Version) 
+VALUES (1, 'Promotion Test Class', 'Test Instructor', DATE_ADD(CURDATE(), INTERVAL 1 DAY) + INTERVAL 14 HOUR, DATE_ADD(CURDATE(), INTERVAL 1 DAY) + INTERVAL 15 HOUR, 10, 10, 1);
+
+-- Get the ID of the new schedule
+SET @promoScheduleId = LAST_INSERT_ID();
+
+-- 2. Book User 1 into this class (we need someone to cancel later)
+-- Assuming User 1 has UserPackageId 1
+INSERT INTO bookings (UserId, ScheduleId, UserPackageId, Status, BookedAt, CreditRefunded) 
+VALUES (1, @promoScheduleId, 1, 1, UTC_TIMESTAMP(), 0);
+
+-- 3. Add User 5 to the waitlist (Status 1 = Waiting)
+-- Assuming User 5 has UserPackageId 5 (Valid package)
+INSERT INTO WaitlistEntries (UserId, ScheduleId, Status, CreatedAt) 
+VALUES (5, @promoScheduleId, 1, UTC_TIMESTAMP());
+
+-- 4. Verify setup (Should show 1 booking and 1 waiting user)
+SELECT * FROM bookings WHERE ScheduleId = @promoScheduleId;
+SELECT * FROM WaitlistEntries WHERE ScheduleId = @promoScheduleId;
+
